@@ -1,6 +1,6 @@
-# Git 提交规范
+## Git 提交规范
 
-项目无单独约定时，提交信息采用 Conventional Commits 格式。以下细则适用于本模板。[Conventional Commits 规范](https://www.conventionalcommits.org/zh-hans/)
+遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，格式：
 
 ```text
 <type>(<scope>): <主题>
@@ -10,46 +10,43 @@
 <页脚>
 ```
 
-## 类型、范围和主题
+**规则：**
 
-- `type` 使用小写英文。新增功能用 `feat`，修复缺陷用 `fix`，文档变更用 `docs`，格式调整用 `style`，重构用 `refactor`，性能优化用 `perf`，测试变更用 `test`。构建、持续集成、维护和回退分别使用 `build`、`ci`、`chore` 和 `revert`。
-- `scope` 可省略。填写时使用小写英文，表示受影响的模块或领域，例如 `config`、`docs` 或 `ci`。
-- 主题默认使用中文，用一句话说明主要改动，不超过 50 字，末尾不加句号。
+- `type`：英文小写。常用 `feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `build` / `ci` / `chore` / `revert`
+- `scope`：英文小写，可选，表示改动范围，如 `data`、`model`、`docs`、`ci`
+- 主题与正文：**中文**，简洁明确；主题不超过 50 字，结尾不加句号；主题与正文之间空一行
+- 正文：用 Markdown 列表逐条说明改动点与原因，**至少 2 条**，每条一行保持简洁
+- 页脚：关联 issue 用英文关键词，如 `Closes #123`、`Refs #45`；破坏性变更写 `BREAKING CHANGE: ...`
 
-## 正文与页脚
+**写法（二选一，保证提交信息显示为分段落、带列表的结构）：**
 
-- 正文默认使用中文，与主题之间空一行。使用 Markdown 列表，至少两项，每项一行。优先说明改动原因、行为变化和必要的实现细节。
-- 页脚按需填写，与正文之间空一行。关联事项使用 `Closes #123` 或 `Refs #45` 等标记。破坏性变更以 `BREAKING CHANGE:` 开头，说明影响并给出适用的迁移方式。
+```bash
+# 1. 多个 -m，每个 -m 是一个段落
+git commit -m "feat(data): 添加链家二手房数据爬取脚本" -m "- 支持按城市分区批量抓取房源列表页
+- 增加请求间隔与重试机制，避免触发反爬
 
-## 完整提交示例
+Closes #12"
+
+# 2. heredoc 写入完整 Markdown 格式
+git commit -F - <<'EOF'
+feat(data): 添加链家二手房数据爬取脚本
+
+- 支持按城市分区批量抓取房源列表页
+- 增加请求间隔与重试机制，避免触发反爬
+
+Closes #12
+EOF
+```
+
+**示例：**
 
 ```text
-fix(config): 修复相对路径解析错误
+fix(model): 修复特征分箱后评估指标异常的问题
 
-- 以配置文件所在目录为基准解析相对路径
-- 增加从不同工作目录运行的测试用例
+- 分箱边界含 NaN 导致测试集编码越界，统一用 -1 填充
+- 补充分箱逻辑的单测
 
-Refs #42
+Refs #34
 ```
 
-可使用多个 `-m` 参数分隔主题和正文。
-
-```bash
-git commit -m "fix(config): 修复相对路径解析错误" -m "- 以配置文件所在目录为基准解析相对路径
-- 增加从不同工作目录运行的测试用例
-
-Refs #42"
-```
-
-也可通过标准输入传入完整提交信息。
-
-```bash
-git commit -F - <<'MESSAGE'
-fix(config): 修复相对路径解析错误
-
-- 以配置文件所在目录为基准解析相对路径
-- 增加从不同工作目录运行的测试用例
-
-Refs #42
-MESSAGE
-```
+保持简洁：正文只写"为什么"和必要的细节，每条一句话说清。

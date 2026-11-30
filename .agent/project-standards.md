@@ -1,99 +1,37 @@
-# AGENTS.md
+# 项目架构与组织
 
-「从数据到智能」课程结课实践项目。Python 3.12，用 uv 管理依赖，Ruff 负责 lint 与格式化，文档位于 `docs/`（VitePress）。
-
-## 项目架构
-
-项目采用洋葱架构。新增功能按职责放入对应层，依赖从外层指向内层，便于独立扩展业务、存储和对外接口。
+项目统一采用洋葱架构。Python 源码放在 `src/<project_name>/`，项目包名例如 `record_service`。运行配置放在仓库根目录的 `configs/`。
 
 ```text
-main.py                  # uv 统一启动入口
-src/
-├── api/                 # Python 接口导出与 FastAPI 路由
-├── launchers/           # CLI、TUI 和 Web 启动逻辑与命令参数
-├── domain/              # 领域模型与核心业务规则
-├── application/         # 应用用例和用例依赖的抽象接口
-└── infrastructure/      # 文件、数据库、外部服务等接口实现
-configs/
-├── paths.yaml           # 数据、模型、输出等路径
-├── app.yaml             # 应用、API 服务及其他运行参数
-└── configs.py           # 统一加载 YAML，提供 Python 配置接口
+.
+├── configs/
+│   ├── __init__.py                   # 配置加载、校验、导出和重载入口
+│   ├── app.yaml                      # 应用和服务参数
+│   └── paths.yaml                    # 输入输出和存储路径
+└── src/
+    └── record_service/
+        ├── __init__.py
+        ├── domain/                   # 领域模型、业务规则和领域异常
+        ├── application/              # 用例、输入输出类型和依赖接口
+        ├── infrastructure/           # 存储、文件和外部服务的实现
+        ├── api/                      # 对外导出、协议适配和依赖组装
+        └── launchers/                # 启动命令、参数注册和进程生命周期
 ```
 
-- `domain` 保持独立。`application` 依赖 `domain`，并声明用例需要的存储或外部服务接口。`infrastructure` 实现这些接口，由服务入口组装后注入用例。
-- 接口层统一放在 `src/api/`。`src/api/__init__.py` 集中导出供 Python 调用的服务工厂、结果类型和异常。FastAPI 路由、请求和响应模型、输入校验及响应转换也放在这一层，业务处理通过 `src/application/` 的用例执行。
-- 根目录的 `main.py` 是统一启动入口。`uv run -m main` 启动服务，`uv run -m main -h` 查看命令和参数，`uv run -m main tui` 打开终端界面。
-- CLI、TUI 和 Web 的启动逻辑集中在 `src/launchers/`。命令注册、参数定义和参数校验统一在 `src/launchers/arguments.py` 中维护。
-- `src/api/main.py` 注册 FastAPI 路由并暴露 ASGI 应用 `src.api.main:app`。服务启动后须提供已注册的 HTTP 接口。
-- `README.md` 记录课程原始结课要求。启动方式、配置、API 和其他项目说明在 `docs/` 中维护。
+| 位置 | 职责 | 示例 |
+| --- | --- | --- |
+| `domain/` | 定义业务实体、值对象和自身必须满足的约束 | `Record` 保证记录编号符合业务格式 |
+| `application/` | 执行用例、协调业务步骤，并定义用例需要的依赖接口 | `GetRecord` 调用 `RecordRepository.get()` 查找记录 |
+| `infrastructure/` | 实现应用层接口，处理文件、数据库和外部服务的协议及数据映射 | `SqlRecordRepository` 将数据库行转换成 `Record` |
+| `api/` | 集中导出公开 Python 接口，定义 HTTP 路由及请求响应模型，并在组装处为用例注入依赖 | `create_record_service()` 读取配置并组装用例，HTTP 路由把查找失败映射为 404 |
+| `launchers/` | 注册启动命令和参数，启动 CLI、TUI 或 Web 进程，管理退出和资源清理 | `serve` 调用 API 的应用工厂并启动服务 |
+| 根目录 `configs/` | 加载和校验配置，解析路径，对外提供完整配置和重载入口 | API 通过 `from configs import get_settings` 读取已校验的配置 |
 
-## 配置管理
+## 依赖和调用方向
 
-- 运行时配置统一放在仓库根目录的 `configs/`，使用 YAML 管理。路径集中到 `paths.yaml`，应用和服务参数集中到 `app.yaml`，其他配置可按领域增加 YAML 文件。
-- `configs/configs.py` 统一加载 YAML 并以 Python 接口导出全部配置，例如 `PATHS` 和 `APP_CONFIG`。`src/` 中需要配置的模块直接从 `configs.configs` 导入所需项。领域规则所需的配置值由调用方传入。
-- 配置值在 YAML 中维护，YAML 的读取、校验和路径解析集中在 `configs.py`。相对路径由 `pathlib` 基于项目根目录解析，保证从不同工作目录启动时指向同一位置。
+- `domain` 保持独立。`application` 依赖 `domain`，并在应用层声明存储、时钟或外部服务接口。`infrastructure` 依赖接口定义并实现它们。
+- `api` 的组装代码从根目录 `configs` 获取配置，创建基础设施实现并注入用例。领域和应用层通过参数或依赖接口获得所需的数据和能力。
+- 启动层负责启动方式，接口层负责边界转换，用例负责执行流程。例如，HTTP 路由解析编号，`GetRecord` 查找记录，仓库实现读取数据库，HTTP 路由再生成响应。
+- 启动参数集中定义。需要通过命令行覆盖配置时，由启动层把覆盖值交给 `configs` 合并。
 
-## 命名规范
-
-- Python 包、模块、函数、方法、参数、属性和变量统一使用 `snake_case`，例如 `voice_collection.py` 和 `create_voice_service`。项目维护的 YAML 配置键、自定义数据集目录和缓存目录名沿用同一规则。
-- FastAPI 路由名称和路径占位符使用 `snake_case`。路由名称默认取处理函数名。
-- 类名和类型别名使用大驼峰 `PascalCase`，例如 `VoiceService` 和 `VoiceRecord`。常量使用全大写下划线 `UPPER_SNAKE_CASE`，例如 `APP_CONFIG`。
-- 已发布的 HTTP 参数、JSON 字段和文件格式字段沿用各自的接口契约。Python 代码需要访问这些字段时，使用显式别名或序列化映射。
-
-## Python 文档字符串
-
-- 每个类使用 Google 风格的中文文档字符串。首行概括实例的用途，有公开属性时在 `Attributes:` 中逐项说明，数据类和请求模型的字段也适用。[Google Python Style Guide](https://google.github.io/styleguide/pyguide.html#s3.8-comments-and-docstrings)
-- 显式构造方法和带参数的公开方法用 `Args:` 说明参数。用 `Returns:`、`Yields:` 和 `Raises:` 说明适用的返回值、迭代结果和调用方需要处理的异常。各小节下缩进四个空格，并沿用签名中的类型提示。
-
-## Git 提交规范
-
-遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，格式：
-
-```text
-<type>(<scope>): <主题>
-
-<正文>
-
-<页脚>
-```
-
-**规则：**
-
-- `type`：英文小写。常用 `feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `build` / `ci` / `chore` / `revert`
-- `scope`：英文小写，可选，表示改动范围，如 `data`、`model`、`docs`、`ci`
-- 主题与正文：**中文**，简洁明确；主题不超过 50 字，结尾不加句号；主题与正文之间空一行
-- 正文：用 Markdown 列表逐条说明改动点与原因，**至少 2 条**，每条一行保持简洁
-- 页脚：关联 issue 用英文关键词，如 `Closes #123`、`Refs #45`；破坏性变更写 `BREAKING CHANGE: ...`
-
-**写法（二选一，保证提交信息显示为分段落、带列表的结构）：**
-
-```bash
-# 1. 多个 -m，每个 -m 是一个段落
-git commit -m "feat(data): 添加链家二手房数据爬取脚本" -m "- 支持按城市分区批量抓取房源列表页
-- 增加请求间隔与重试机制，避免触发反爬
-
-Closes #12"
-
-# 2. heredoc 写入完整 Markdown 格式
-git commit -F - <<'EOF'
-feat(data): 添加链家二手房数据爬取脚本
-
-- 支持按城市分区批量抓取房源列表页
-- 增加请求间隔与重试机制，避免触发反爬
-
-Closes #12
-EOF
-```
-
-**示例：**
-
-```text
-fix(model): 修复特征分箱后评估指标异常的问题
-
-- 分箱边界含 NaN 导致测试集编码越界，统一用 -1 填充
-- 补充分箱逻辑的单测
-
-Refs #34
-```
-
-保持简洁：正文只写"为什么"和必要的细节，每条一句话说清。
+详见 [对外接口与兼容性](interfaces.md) 和 [配置管理](configuration.md)。
